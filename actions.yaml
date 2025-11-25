@@ -1,0 +1,69 @@
+# actions.yaml
+# Schema notes:
+# - Each binding maps a gesture name (from gestures.yaml) to an action.
+# - Discrete actions fire once when the gesture triggers.
+# - Continuous actions (e.g., pinch) are called repeatedly while the gesture is held,
+#   at most `global.continuous.default_repeat_rate_hz`.
+
+version: 1
+
+global:
+  backend: "pynput"             # which low-level driver your app should use on Windows
+  continuous:
+    default_repeat_rate_hz: 20  # throttle for continuous step actions
+    allow_while_cooldown: true  # continuous updates ignore static gesture cooldowns
+
+# Available action names (for your engine; comments only):
+#   media_play_pause
+#   media_next
+#   media_previous
+#   volume_up         (params: step)
+#   volume_down       (params: step)
+#   system_mute_toggle
+#   continuous_volume (params: step, invert_axis)
+
+bindings:
+  # Static shapes
+  open_palm:
+    action: media_play_pause
+
+  fist:
+    action: media_play_pause
+
+  thumb_up:
+    action: volume_up
+    step: 5                # ~5% per trigger
+
+  thumb_down:
+    action: volume_down
+    step: 5
+
+  # Continuous manipulator
+  pinch:
+    action: continuous_volume
+    step: 1                # ~1% per tick while moving
+    invert_axis: false     # true will flip up/down
+
+  # Dynamic motions
+  swipe_right:
+    action: media_previous
+
+  swipe_left:
+    action: media_next
+
+  wipe_right_palm:
+    action: media_previous     # same as swipe but reserved for a "stronger" gesture
+    strong: true
+
+  wipe_left_palm:
+    action: media_next
+    strong: true
+
+  wag_finger:
+    action: system_mute_toggle  # feel free to remap to system_mute_toggle if preferred
+
+  circle_cw:
+    action: media_next
+
+  circle_ccw:
+    action: media_previous

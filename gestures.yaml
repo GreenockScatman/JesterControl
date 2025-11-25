@@ -1,0 +1,316 @@
+# gestures.yaml
+version: 1
+
+global:
+  fps_hint: 30
+  default_consecutive_frames: 4
+  default_cooldown_ms: 1000
+  smoothing:
+    landmarks_ema_alpha: 0.7
+  normalization:
+    use_hand_frame: true
+    base_hand_width_landmarks: [5, 17]
+  exclusivity:
+    groups: ["manipulator", "shape", "thumb", "motion"]
+    tie_breaker: "highest_priority_then_latest"
+  debug:
+    show_overlay: true
+    show_feature_margins: true
+  activation:
+    required: true                # if true, ignore all commands unless "armed"
+    listening_window_ms: 6000     # how long after the "go sign" we listen
+    gestures: ["go_sign"]         # which gesture names arm the window
+    overlay_status: true          # (optional) show "LISTENING..." HUD
+
+gestures:
+
+  # ===== Static shapes =========================================================
+  - name: go_sign
+    enabled: true
+    type: static
+    priority: 90
+    exclusivity_group: "shape"
+    consecutive_frames: 3
+    exit_consecutive_frames: 2
+    min_onset_ms: 50
+    min_active_ms: 50
+    cooldown_ms: 1200
+    predicates:
+      - all_true:
+          - "finger_extended.index"
+          - "finger_curled.middle"
+          - "finger_curled.ring"
+          - "finger_extended.pinky"
+    tolerance:
+      sensitivity_scale: 1.0
+
+
+  - name: open_palm
+    enabled: false
+    type: static
+    priority: 30
+    exclusivity_group: "shape"
+    consecutive_frames: 3
+    exit_consecutive_frames: 2       # a little sticky after activating
+    min_onset_ms: 500                  # ignore quick twitches
+    min_active_ms: 800
+    cooldown_ms: 500
+    predicates:
+      - all_true:
+          - "finger_extended.index"
+          - "finger_extended.middle"
+          - "finger_extended.ring"
+          - "finger_extended.pinky"
+      - gte: ["pinch_ratio", 0.28]   # NEW: don’t count as open palm if near-pinching
+      - false_if: "pinch_active"     # NEW: never fire while pinch is active
+    
+    tolerance:
+      sensitivity_scale: 1.0
+
+  - name: fist
+    enabled: true
+    type: static
+    priority: 60
+    exclusivity_group: "shape"
+    consecutive_frames: 4
+    exit_consecutive_frames: 3
+    min_onset_ms: 100
+    min_active_ms: 150
+    cooldown_ms: 600
+    thresholds: {}                   # (ready if you want enter/exit for any features)
+    predicates:
+      - all_true:
+          - "finger_curled.index"
+          - "finger_curled.middle"
+          - "finger_curled.ring"
+          - "finger_curled.pinky"
+    tolerance:
+      sensitivity_scale: 1.0
+
+  - name: thumb_up
+    enabled: true
+    type: static
+    priority: 55
+    exclusivity_group: "thumb"
+    consecutive_frames: 3
+    exit_consecutive_frames: 2
+    min_onset_ms: 60
+    min_active_ms: 120
+    cooldown_ms: 500
+    predicates:
+      - lt: ["thumb_tip.y_handframe", "wrist.y_handframe"]   # above wrist in hand frame
+      - gte: ["thumb_lateral_hand", 0.35]
+      - false_if: "pinch_active"
+    thresholds: {}                   # add enter/exit later if desired
+    tolerance:
+      sensitivity_scale: 1.0
+
+  - name: thumb_down
+    enabled: true
+    type: static
+    priority: 55
+    exclusivity_group: "thumb"
+    consecutive_frames: 3
+    exit_consecutive_frames: 2
+    min_onset_ms: 60
+    min_active_ms: 120
+    cooldown_ms: 500
+    predicates:
+      - gt: ["thumb_tip.y_handframe", "wrist.y_handframe"]   # below wrist
+      - gte: ["thumb_lateral_hand", 0.35]
+      - false_if: "pinch_active"
+    thresholds: {}
+    tolerance:
+      sensitivity_scale: 1.0
+      
+  # ===== Continuous manipulator ===============================================
+  - name: pinch
+    enabled: true
+    type: continuous
+    priority: 90
+    exclusivity_group: "manipulator"
+    # Hysteresis: easier to ENTER than to EXIT → stays active ("stickier")
+    thresholds:
+      enter:
+        pinch_ratio: 0.26           # activate when ||p8-p4|| / hand_width < 0.24
+      exit:
+        pinch_ratio: 0.60           # remain active until ratio rises above 0.30
+    consecutive_frames: 2            # frames to meet enter condition
+    exit_consecutive_frames: 5       # frames to meet exit condition
+    min_onset_ms: 150                # delay before arming
+    min_active_ms: 300               # won't drop immediately after activation
+    cooldown_ms: 0                   # (not used for continuous, safe to leave 0)
+    predicates:
+      - lt: ["pinch_ratio", 0.24]    # engine will swap to thresholds.enter/exit automatically
+    hold_updates:
+      anchor: "index_tip"
+      axis: "y"
+      deadzone_hand: 0.14
+      step_action: "volume_step"
+      step_value: 3
+      invert_axis: false
+      max_repeat_rate_hz: 20
+    release_cooldown_ms: 120
+
+  # ===== Dynamic motion gestures ==============================================
+  - name: swipe_right
+    enabled: true
+    type: dynamic
+    anchor: "palm_center"
+    window_ms: 300
+    priority: 70
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 50
+    min_active_ms: 100
+    cooldown_ms: 500
+    predicates:
+      - gte: ["displacement_hand", 1.20]
+      - gte: ["straightness", 0.80]
+      - gte: ["horizontal_ratio", 0.90]
+      - gte: ["dx_sign", +1]
+
+  - name: swipe_left
+    enabled: true
+    type: dynamic
+    anchor: "palm_center"
+    window_ms: 300
+    priority: 70
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 50
+    min_active_ms: 100
+    cooldown_ms: 500
+    predicates:
+      - gte: ["displacement_hand", 1.20]
+      - gte: ["straightness", 0.80]
+      - gte: ["horizontal_ratio", 0.90]
+      - lte: ["dx_sign", -1]
+
+  - name: wipe_right_palm
+    enabled: false
+    type: dynamic
+    anchor: "palm_center"
+    window_ms: 700
+    priority: 75
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 100
+    min_active_ms: 100
+    cooldown_ms: 800
+    shape_gate:
+      fraction_required: 0.7
+      predicates:
+        - all_true:
+            - "finger_extended.index"
+            - "finger_extended.middle"
+            - "finger_extended.ring"
+            - "finger_extended.pinky"
+    predicates:
+      - gte: ["displacement_x_hand", 2.00]
+      - gte: ["straightness", 0.85]
+      - gte: ["bbox_width_hand", 1.80]
+      - gte: ["dx_sign", +1]
+
+  - name: wipe_left_palm
+    enabled: false
+    type: dynamic
+    anchor: "palm_center"
+    window_ms: 700
+    priority: 75
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 100
+    min_active_ms: 100
+    cooldown_ms: 800
+    shape_gate:
+      fraction_required: 0.7
+      predicates:
+        - all_true:
+            - "finger_extended.index"
+            - "finger_extended.middle"
+            - "finger_extended.ring"
+            - "finger_extended.pinky"
+    predicates:
+      - gte: ["displacement_x_hand", 2.00]
+      - gte: ["straightness", 0.85]
+      - gte: ["bbox_width_hand", 1.80]
+      - lte: ["dx_sign", -1]
+
+  - name: wag_finger
+    enabled: true
+    type: dynamic
+    anchor: "index_tip"
+    window_ms: 500
+    priority: 72
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 60
+    min_active_ms: 0
+    cooldown_ms: 700
+    predicates:
+      - gte: ["zero_crossings_lateral", 2]
+      - gte: ["wag_amplitude_hand", 0.40]
+      - lte: ["vertical_drift_hand", 0.30]
+      - true: "finger_extended.index"
+      - false_if: "pinch_active"
+
+  - name: circle_cw
+    enabled: false
+    type: dynamic
+    anchor: "index_tip"
+    window_ms: 800
+    priority: 73
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 80
+    min_active_ms: 0
+    cooldown_ms: 800
+    predicates:
+      - between: ["angle_accum_rad", 5.0, 9.5]
+      - lte: ["radius_std_hand", 0.25]
+      - gte: ["radius_mean_hand", 0.40]
+
+  - name: circle_ccw
+    enabled: false
+    type: dynamic
+    anchor: "index_tip"
+    window_ms: 800
+    priority: 73
+    exclusivity_group: "motion"
+    consecutive_frames: 1
+    exit_consecutive_frames: 1
+    min_onset_ms: 80
+    min_active_ms: 0
+    cooldown_ms: 800
+    predicates:
+      - between: ["angle_accum_rad", -9.5, -5.0]
+      - lte: ["radius_std_hand", 0.25]
+      - gte: ["radius_mean_hand", 0.40]
+
+# ------------------------------------------------------------------------------
+# Feature reference (comments for engine)
+# ------------------------------------------------------------------------------
+# Booleans:
+#   finger_extended.index|middle|ring|pinky
+#   finger_curled.index|middle|ring|pinky
+#   pinch_active
+#
+# Scalars (per frame), *_hand normalized by hand_width = ||p5 - p17||:
+#   thumb_to_palmcenter_hand, thumb_lateral_hand
+#   wrist.y_handframe, thumb_tip.y_handframe
+#   pinch_ratio
+#
+# Window features (anchor over window_ms):
+#   displacement_hand, displacement_x_hand, straightness, horizontal_ratio, dx_sign
+#   bbox_width_hand, zero_crossings_lateral, wag_amplitude_hand, vertical_drift_hand
+#   angle_accum_rad, radius_mean_hand, radius_std_hand
+#
+# Engine also supports:
+#   min_onset_ms, min_active_ms, exit_consecutive_frames, thresholds.enter/exit
